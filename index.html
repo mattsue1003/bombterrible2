@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>聯想炸彈 Word Bomb</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            height: 100%;
+            overflow: hidden; /* 防止滾動 */
+        }
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: manipulation; /* 防止雙擊縮放 */
+        }
+        .timer-display {
+            font-weight: 900;
+            font-size: 10rem;
+            line-height: 1;
+            transition: color 0.3s, transform 0.3s;
+        }
+        .timer-warning {
+            color: #ef4444; /* red-500 */
+            transform: scale(1.1);
+        }
+        .bomb-body {
+            width: 150px;
+            height: 150px;
+            background: #262626;
+            border-radius: 50%;
+            position: relative;
+            border: 5px solid #404040;
+            transform: scale(0.9);
+        }
+        .bomb-fuse {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 30px;
+            background: #525252;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+        }
+        .bomb-fuse::before {
+            content: '';
+            position: absolute;
+            width: 8px;
+            height: 40px;
+            background: #a16207;
+            left: 50%;
+            transform: translateX(-50%);
+            top: -30px;
+            border-radius: 4px;
+        }
+        .spark {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: orange;
+            border-radius: 50%;
+            left: 50%;
+            top: -65px;
+            transform: translateX(-50%);
+            opacity: 0;
+            animation: spark-animation 0.5s infinite;
+        }
+        @keyframes spark-animation {
+            0%, 100% { transform: translate(-50%, 0) scale(1); opacity: 1; box-shadow: 0 0 15px 5px orange; }
+            50% { transform: translate(-50%, -10px) scale(1.5); opacity: 0.5; box-shadow: 0 0 25px 10px gold; }
+        }
+        .screen {
+            display: none;
+            width: 100%;
+            height: 100%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            box-sizing: border-box;
+        }
+        #settings-screen {
+             justify-content: flex-start;
+             overflow-y: auto;
+        }
+        #settings-screen > .w-full {
+             margin: auto 0;
+        }
+        .screen.active {
+            display: flex;
+        }
+        #explosion-screen {
+            background-color: rgba(0,0,0,0.9);
+            z-index: 100;
+            animation: shake 0.5s;
+        }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 30% { transform: translate(3px, 2px) rotate(0deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 50% { transform: translate(-1px, 2px) rotate(-1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 70% { transform: translate(3px, 1px) rotate(-1deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 90% { transform: translate(1px, 2px) rotate(0deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .big-button {
+            width: 100%; max-width: 400px; padding: 1rem; font-size: 1.5rem; font-weight: bold; border-radius: 0.5rem; transition: transform 0.15s;
+        }
+        .big-button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="bg-neutral-900 text-white">
+
+    <!-- 設定畫面 -->
+    <div id="settings-screen" class="screen active">
+        <div class="w-full max-w-2xl text-center">
+            <h1 class="text-4xl md:text-5xl font-bold mb-4 text-amber-400">🔥 聯想炸彈 🔥</h1>
+            <p class="text-neutral-400 mb-8">老師設定主題，同學輪流回答，時間到就爆炸！</p>
+            <div class="text-sm text-neutral-500 mb-8 space-y-1">
+              <p>
+                設計者：<a href="https://www.facebook.com/chungmenghsiu" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">愛迪樂 鍾孟修 職能治療師</a>
+              </p>
+              <p>
+                新書：<a href="https://www.books.com.tw/products/0011022363?sloc=main" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">讓你健康不失智的體智能</a>
+              </p>
+            </div>
+            <div class="mb-8">
+                <label for="topic" class="text-lg font-semibold mb-2 block">主題</label>
+                <input type="text" id="topic" placeholder="例如：圓形的東西" class="w-full p-3 bg-neutral-800 border-2 border-neutral-700 rounded-lg text-center text-xl focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500">
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div>
+                    <label for="min-time" class="text-lg font-semibold mb-2 block">最短時間: <span id="min-time-label" class="text-amber-400 font-bold">15</span> 秒</label>
+                    <input type="range" id="min-time" min="5" max="30" value="15" class="w-full h-2 bg-neutral-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="max-time" class="text-lg font-semibold mb-2 block">最長時間: <span id="max-time-label" class="text-amber-400 font-bold">60</span> 秒</label>
+                    <input type="range" id="max-time" min="31" max="120" value="60" class="w-full h-2 bg-neutral-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+            <div class="flex items-center justify-center mb-8">
+                <input type="checkbox" id="show-timer-toggle" class="w-4 h-4 text-amber-500 bg-neutral-700 border-neutral-600 rounded focus:ring-amber-600 ring-offset-neutral-800 focus:ring-2" checked>
+                <label for="show-timer-toggle" class="ml-2 text-lg font-semibold">顯示倒數數字</label>
+            </div>
+            <button id="start-btn" class="big-button bg-amber-500 text-neutral-900 shadow-lg shadow-amber-500/20">開始遊戲</button>
+        </div>
+    </div>
+
+    <!-- 遊戲畫面 -->
+    <div id="game-screen" class="screen">
+        <div class="w-full max-w-2xl text-center flex flex-col justify-between h-full">
+            <div>
+                 <h2 id="current-topic-display" class="text-3xl font-bold mt-8 text-white"></h2>
+            </div>
+            <div class="relative h-48 flex items-center justify-center my-8">
+                <div class="bomb-body">
+                    <div class="bomb-fuse"><div class="spark"></div></div>
+                </div>
+                <div id="timer" class="timer-display absolute inset-0 flex items-center justify-center text-white">--</div>
+            </div>
+            <button id="reset-btn" class="big-button bg-red-600 text-white mb-8 mx-auto">重置炸彈</button>
+        </div>
+    </div>
+
+    <!-- 爆炸畫面 -->
+    <div id="explosion-screen" class="screen">
+        <div class="text-center">
+            <div class="text-9xl animate-ping">💥</div>
+            <h1 class="text-8xl md:text-9xl font-black text-red-500" style="text-shadow: 0 0 20px #fff, 0 0 40px red;">BOOM!</h1>
+            <button id="next-round-btn" class="big-button bg-green-500 text-white mt-16">玩下一局</button>
+        </div>
+    </div>
+
+<script>
+    // DOM 元素
+    const settingsScreen = document.getElementById('settings-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const explosionScreen = document.getElementById('explosion-screen');
+    const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const nextRoundBtn = document.getElementById('next-round-btn');
+    const timerDisplay = document.getElementById('timer');
+    const topicInput = document.getElementById('topic');
+    const minTimeSlider = document.getElementById('min-time');
+    const maxTimeSlider = document.getElementById('max-time');
+    const minTimeLabel = document.getElementById('min-time-label');
+    const maxTimeLabel = document.getElementById('max-time-label');
+    const currentTopicDisplay = document.getElementById('current-topic-display');
+    const spark = document.querySelector('.spark');
+    const showTimerToggle = document.getElementById('show-timer-toggle');
+
+    // 遊戲狀態變數
+    let timerTimeout = null;
+    let countdownTime = 0;
+    let initialTime = 0;
+    let isGameRunning = false;
+
+    // 音效合成器
+    let tickSynth, boomSynth, isAudioReady = false;
+
+    // 初始化音效 (必須由使用者互動觸發，此為瀏覽器安全策略)
+    async function setupAudio() {
+        if (isAudioReady) return;
+        try {
+            // 確保音訊上下文(AudioContext)在使用者點擊後才啟動
+            if (Tone.context.state !== 'running') {
+                await Tone.start();
+            }
+            
+            tickSynth = new Tone.FMSynth({ harmonicity: 3.01, modulationIndex: 14, oscillator: { type: "triangle" }, envelope: { attack: 0.001, decay: 0.1, sustain: 0.01, release: 0.1 }, modulation: { type: "square" }, modulationEnvelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.2 } }).toDestination();
+            
+            const lowBoom = new Tone.MembraneSynth({ pitchDecay: 0.05, octaves: 4, envelope: { attack: 0.001, decay: 2, sustain: 0.01, release: 2.5 } }); // 延長爆炸低音
+            const noise = new Tone.NoiseSynth({ noise: { type: "white" }, envelope: { attack: 0.005, decay: 1.5, sustain: 0, release: 2 } }); // 延長爆炸噪音
+            const distortion = new Tone.Distortion(0.8).toDestination();
+            lowBoom.chain(distortion);
+            noise.chain(distortion);
+
+            boomSynth = { trigger: () => { lowBoom.triggerAttackRelease("C1", "1n", Tone.now()); noise.triggerAttackRelease("0.5n", Tone.now() + 0.02); } };
+            
+            isAudioReady = true;
+            console.log("音效已準備就緒，狀態:", Tone.context.state);
+        } catch (e) {
+            console.error("無法初始化音效:", e);
+        }
+    }
+
+    function showScreen(screen) {
+        settingsScreen.classList.remove('active');
+        gameScreen.classList.remove('active');
+        explosionScreen.classList.remove('active');
+        screen.classList.add('active');
+    }
+    
+    function resetToSettings() {
+        clearTimeout(timerTimeout);
+        isGameRunning = false;
+        spark.style.display = 'none';
+        timerDisplay.classList.remove('timer-warning');
+        timerDisplay.textContent = '--';
+        showScreen(settingsScreen);
+    }
+
+    minTimeSlider.addEventListener('input', (e) => {
+        const minVal = parseInt(e.target.value);
+        const maxVal = parseInt(maxTimeSlider.value);
+        if (minVal >= maxVal) { e.target.value = maxVal - 1; }
+        minTimeLabel.textContent = e.target.value;
+    });
+
+    maxTimeSlider.addEventListener('input', (e) => {
+        const maxVal = parseInt(e.target.value);
+        const minVal = parseInt(minTimeSlider.value);
+        if (maxVal <= minVal) { e.target.value = minVal + 1; }
+        maxTimeLabel.textContent = e.target.value;
+    });
+
+    function getRandomTime() {
+        const min = parseInt(minTimeSlider.value);
+        const max = parseInt(maxTimeSlider.value);
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function gameLoop() {
+        if (!isGameRunning) return;
+
+        if (countdownTime <= 0) {
+            if (showTimerToggle.checked) { timerDisplay.textContent = 0; }
+            explode();
+            return;
+        }
+
+        if (showTimerToggle.checked) { timerDisplay.textContent = countdownTime; }
+        if (countdownTime <= 5) { timerDisplay.classList.add('timer-warning'); }
+
+        const progress = (initialTime - countdownTime) / initialTime;
+        const nextInterval = Math.max(300, 1000 - (progress * 750));
+        const pitch = 5 + progress * 2.5;
+        const note = `C${Math.floor(pitch)}`;
+
+        if (isAudioReady) {
+            tickSynth.triggerAttackRelease(note, "32n", Tone.now());
+            tickSynth.volume.value = -12 + (progress * 8);
+        }
+
+        countdownTime--;
+        timerTimeout = setTimeout(gameLoop, nextInterval);
+    }
+
+    function explode() {
+        clearTimeout(timerTimeout);
+        isGameRunning = false;
+        if (isAudioReady) { boomSynth.trigger(); }
+        showScreen(explosionScreen);
+    }
+
+    function startGameLogic() {
+        if (isGameRunning) return;
+
+        showScreen(gameScreen);
+        timerDisplay.classList.remove('timer-warning');
+        timerDisplay.style.display = showTimerToggle.checked ? 'flex' : 'none';
+        spark.style.display = 'block';
+
+        const topic = topicInput.value.trim();
+        currentTopicDisplay.textContent = (topic === '') ? '自由發揮' : `主題：${topic}`;
+        
+        initialTime = getRandomTime();
+        countdownTime = initialTime;
+        if (showTimerToggle.checked) { timerDisplay.textContent = countdownTime; }
+
+        isGameRunning = true;
+        timerTimeout = setTimeout(gameLoop, 1000);
+    }
+    
+    startBtn.addEventListener('click', async () => {
+        // 在處理遊戲邏輯前，先確保音效已由使用者互動啟用
+        if (!isAudioReady) {
+            await setupAudio();
+        }
+        // 音效準備好後，再開始遊戲
+        startGameLogic();
+    });
+
+    resetBtn.addEventListener('click', resetToSettings);
+    nextRoundBtn.addEventListener('click', resetToSettings);
+</script>
+</body>
+</html>
+
+
+
